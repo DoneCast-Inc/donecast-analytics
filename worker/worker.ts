@@ -3,6 +3,7 @@ import { CfCache, CfGlobalCaches, ModuleWorkerContext, QueueMessageBatch, R2Buck
 import { computeHomeResponse } from './routes/home.ts';
 import { computeInfoResponse } from './routes/info.ts';
 import { computeRedirectResponse, tryParseRedirectRequest } from './routes/redirect_episode.ts';
+import { computeBlockedPublicPageResponse } from './routes/public_pages.ts';
 import { WorkerEnv } from './worker_env.ts';
 import { IsolateId } from './isolate_id.ts';
 import { Background, computeApiResponse, routeAdminDataRequest, tryParseApiRequest } from './routes/api.ts';
@@ -485,6 +486,9 @@ async function computeResponse(request: Request, colo: string | undefined, env: 
             return new Response('Failed to fetch media', { status: 502 });
         }
     }
+
+    // OP3's public website is switched off; only the API is left (see public_pages.ts).
+    { const blocked = computeBlockedPublicPageResponse(method, pathname); if (blocked) return blocked; }
 
     if (method === 'GET' && pathname === '/') return computeHomeResponse({ instance, origin, productionOrigin, cfAnalyticsToken, deploySha, deployTime, searchParams, acceptLanguage });
     if (method === 'GET' && pathname === '/favicon.svg') return computeFaviconSvgResponse();

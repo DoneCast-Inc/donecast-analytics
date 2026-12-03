@@ -89,6 +89,8 @@ export async function computeApiResponse(request: ApiRequest, opts: Opts): Promi
             if (path === '/redirect-logs') return await computeQueryRedirectLogsResponse(permissions, origin, method, searchParams, rpcClient, rawIpAddress);
             if (path === '/hits') return await computeQueryHitsResponse({ permissions, method, searchParams, rpcClient, roRpcClient, hitsBlobs, roHitsBlobs, backupBlobs, roBackupBlobs, rawIpAddress });
             if (path.startsWith('/downloads/')) return await computeApiQueryDownloadsResponse(permissions, method, path, searchParams, { statsBlobs, roStatsBlobs, colo, rpcClient });
+            // DoneCast hands out no API keys: only an admin may create or read one.
+            if ((path === '/api-keys' || path.startsWith('/api-keys/')) && !hasAdmin) return newForbiddenJsonResponse();
             if (path === '/api-keys') return await computeApiKeysResponse({ instance, isAdmin: hasAdmin, method, hostname, bodyProvider, rawIpAddress, turnstileSecretKey, rpcClient });
             { const m = /^\/api-keys\/([0-9a-f]{32})$/.exec(path); if (m) return await computeApiKeyResponse(m[1], { instance, isAdmin: hasAdmin, method, hostname, bodyProvider, rawIpAddress, turnstileSecretKey, rpcClient }); }
             if (path === '/notifications') return await computeNotificationsResponse(permissions, method, bodyProvider, rpcClient); 

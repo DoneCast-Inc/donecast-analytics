@@ -31,4 +31,5 @@ export interface WorkerEnv {
     readonly baselimeApiKey?: string;
     readonly limiter1?: Ratelimiter;
     readonly xfetcher?: string;
+    readonly originSharedSecret?: string;
 }

@@ -42,6 +42,7 @@ jobs:
           INSTANCE: prod
           ADMIN_TOKENS: ${{ secrets.ADMIN_TOKENS || 'optional' }}
           PREVIEW_TOKENS: ${{ secrets.PREVIEW_TOKENS || 'optional' }}
+          ORIGIN_SHARED_SECRET: ${{ secrets.ORIGIN_SHARED_SECRET }}
           # Storage + ingestion backend. Without these the worker redirects but
           # never RECORDS a download: HitsController/ShowController throw without
           # blobsBucket, and the recording path is skipped when queue2 is unbound.

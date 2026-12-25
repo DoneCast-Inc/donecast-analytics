@@ -38,6 +38,12 @@ if [ "$INSTANCE" = "prod" ] && { [ -z "$ADMIN_TOKENS" ] || [ "$ADMIN_TOKENS" = "
   exit 1
 fi
 
+if [ "$INSTANCE" = "prod" ] && [ -z "$(printf '%s' "$ORIGIN_SHARED_SECRET" | tr -d '[:space:]')" ]; then
+  echo "ERROR: ORIGIN_SHARED_SECRET is unset or blank for a prod deploy." >&2
+  echo "Refusing to deploy without the origin shared secret binding (card #1316)." >&2
+  exit 1
+fi
+
 # run unit tests as a sanity check
 NO_COLOR=1 DENO_VERSION=$DENO_VERSION DENOFLARE_VERSION=${DENOFLARE_VERSION} ./deno-$DENO_VERSION/bin/deno test --allow-read
 
@@ -80,4 +86,5 @@ ${DEBUG_WEBHOOK_URL:+--secret-binding debugWebhookUrl:$DEBUG_WEBHOOK_URL} \
 ${BASELIME_EVENTS_URL:+--text-binding baselimeEventsUrl:$BASELIME_EVENTS_URL} \
 ${BASELIME_API_KEY:+--secret-binding baselimeApiKey:$BASELIME_API_KEY} \
 ${LIMITER_1:+--ratelimit-binding limiter1:$LIMITER_1} \
-${XFETCHER:+--secret-binding xfetcher:$XFETCHER}
+${XFETCHER:+--secret-binding xfetcher:$XFETCHER} \
+${ORIGIN_SHARED_SECRET:+--secret-binding} ${ORIGIN_SHARED_SECRET:+"originSharedSecret:$ORIGIN_SHARED_SECRET"}

@@ -411,6 +411,11 @@ async function computeResponse(request: Request, colo: string | undefined, env: 
     const isFeedRequest = feedXmlMatch || isLegacyRss;
 
     if ((method === 'GET' || method === 'HEAD') && isFeedRequest) {
+        const originSecret = env.originSharedSecret?.trim();
+        if (!originSecret) {
+            consoleError('rss-proxy', 'origin_secret_unbound');
+            return new Response('Service unavailable', { status: 503 });
+        }
         // For clean URLs like /{slug}/feed.xml, rewrite to /rss/{slug}/feed.xml for backend
         let backendPath = pathname;
         if (feedXmlMatch && !isLegacyRss) {
@@ -420,10 +425,12 @@ async function computeResponse(request: Request, colo: string | undefined, env: 
         try {
             const backendResponse = await fetch(backendUrl, {
                 method,
+                redirect: 'manual',
                 headers: {
                     'Accept': headers.get('accept') ?? 'application/rss+xml',
                     'Accept-Encoding': headers.get('accept-encoding') ?? 'gzip',
                     'User-Agent': headers.get('user-agent') ?? 'OP3-RSS-Proxy/1.0',
+                    'X-DoneCast-Origin-Auth': originSecret,
                 },
             });
             // Clone and return the response with CORS headers
@@ -444,6 +451,11 @@ async function computeResponse(request: Request, colo: string | undefined, env: 
     // URL pattern: /media/{user_id}/{podcast_id}/{episode_id}/episode.mp3
     // This fetches the signed R2 URL from the backend and redirects through OP3 tracking
     if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/')) {
+        const originSecret = env.originSharedSecret?.trim();
+        if (!originSecret) {
+            consoleError('media-proxy', 'origin_secret_unbound');
+            return new Response('Service unavailable', { status: 503 });
+        }
         // Extract episode path: /media/{user_id}/{podcast_id}/{episode_id}/episode.mp3
         const mediaPath = pathname.substring(7); // Remove '/media/' prefix
 
@@ -452,9 +464,11 @@ async function computeResponse(request: Request, colo: string | undefined, env: 
         try {
             const backendResponse = await fetch(backendUrl, {
                 method: 'GET',
+                redirect: 'manual',
                 headers: {
                     'Accept': 'application/json',
                     'User-Agent': headers.get('user-agent') ?? 'OP3-Media-Proxy/1.0',
+                    'X-DoneCast-Origin-Auth': originSecret,
                 },
             });
 

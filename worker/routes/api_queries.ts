@@ -217,7 +217,7 @@ export async function computeQueriesResponse({ name, method, searchParams, miscB
         if (searchParams.has('ro')) searchParamsInput.set('ro', 'true');
 
         const times: Record<string, number> = {};
-        const showStatsObj = await timed(times, 'compute-stats', () => computeShowStatsObj({ configuration, method: 'GET', searchParams: searchParamsInput, showUuid, roStatsBlobs, statsBlobs, times }));
+        const showStatsObj = await timed(times, 'compute-stats', () => computeShowStatsObj({ configuration, method: 'GET', searchParams: searchParamsInput, showUuid, roStatsBlobs, statsBlobs, times, allMonths: true }));
 
         const { hourlyDownloads } = showStatsObj;
         const dailyDownloads: Record<string, number> = {};
@@ -290,7 +290,7 @@ export async function computeQueriesResponse({ name, method, searchParams, miscB
         if (!targetRpcClient) throw new Error(`Need rpcClient`);
 
         const [ showStatsObj, selectShowRes, selectEpisodesRes ] = await timed(times, 'compute-stats+select-show+select-episodes', () => Promise.all([
-            timed(times, 'compute-stats', () => computeShowStatsObj({ configuration, method: 'GET', searchParams: searchParamsInput, showUuid, roStatsBlobs, statsBlobs, times })),
+            timed(times, 'compute-stats', () => computeShowStatsObj({ configuration, method: 'GET', searchParams: searchParamsInput, showUuid, roStatsBlobs, statsBlobs, times, allMonths: true })),
             timed(times, 'select-show', () => targetRpcClient.adminExecuteDataQuery({ operationKind: 'select', targetPath: `/show/shows/${showUuid}` }, DoNames.showServer)),
             timed(times, 'select-episodes', () => targetRpcClient.adminExecuteDataQuery({ operationKind: 'select', targetPath: `/show/shows/${showUuid}/episodes` }, DoNames.showServer)), // TODO use ShowEpisodesByPubdate
         ]));

@@ -90,7 +90,32 @@ export async function computeShowsResponse(opts: ShowsOpts): Promise<Response> {
     return newJsonResponse(computeApiShowsResponse(showUuidInput, { showUuid, title, podcastGuid, statsPageUrl, episodes }, origin));
 }
 
-type StatsOpts = { showUuid: string, method: string, searchParams: URLSearchParams, statsBlobs?: Blobs, roStatsBlobs?: Blobs, times?: Record<string, number>, configuration: Configuration };
+// allMonths: read EVERY month the show has data for (from its first tracked
+// download to latestMonth) instead of the lookbackMonths window. The show-level
+// queries behind "All-time" and "Last year" need this: with the default 3-month
+// window, "All-time" silently dropped a month every time the calendar rolled over.
+type StatsOpts = { showUuid: string, method: string, searchParams: URLSearchParams, statsBlobs?: Blobs, roStatsBlobs?: Blobs, times?: Record<string, number>, configuration: Configuration, allMonths?: boolean };
+
+// Upper bound on months read in one allMonths call (one blob read each): 20 years.
+export const MAX_ALL_MONTHS = 240;
+
+/** Every month from the show's first tracked download (per its overall summary) to latestMonth, ascending. Undefined when the overall summary holds no episodes. */
+export function computeAllMonths(overall: unknown, latestMonth: string): string[] | undefined {
+    if (!isValidShowSummary(overall)) return undefined;
+    let earliestMonth: string | undefined;
+    for (const { firstHour } of Object.values(overall.episodes)) {
+        if (typeof firstHour !== 'string') continue;
+        const month = firstHour.substring(0, 7);
+        if (!isValidMonth(month)) continue;
+        if (earliestMonth === undefined || month < earliestMonth) earliestMonth = month;
+    }
+    if (earliestMonth === undefined || earliestMonth > latestMonth) return undefined;
+    const rt: string[] = [];
+    for (let month = latestMonth; month >= earliestMonth && rt.length < MAX_ALL_MONTHS; month = addMonthsToMonthString(month, -1)) {
+        rt.unshift(month);
+    }
+    return rt;
+}
 
 export async function computeShowStatsResponse(opts: StatsOpts): Promise<Response> {
     const { method } = opts;
@@ -98,7 +123,7 @@ export async function computeShowStatsResponse(opts: StatsOpts): Promise<Respons
     return newJsonResponse(await computeShowStatsObj(opts));
 }
 
-export async function computeShowStatsObj({ showUuid: showUuidInput, searchParams, statsBlobs, roStatsBlobs, times = {}, configuration }: StatsOpts): Promise<ApiShowStatsResponse> {
+export async function computeShowStatsObj({ showUuid: showUuidInput, searchParams, statsBlobs, roStatsBlobs, times = {}, configuration, allMonths = false }: StatsOpts): Promise<ApiShowStatsResponse> {
     const { showUuid, targetStatsBlobs } = await computeStatsBlobsAndShowUuid({ showUuidInput, searchParams, statsBlobs, roStatsBlobs, configuration });
     const [ overallParam, listensParam, audienceParam ] = [ 'overall', 'listens', 'audience' ].map(v => {
         const param = searchParams.get(v) ?? undefined;
@@ -112,11 +137,15 @@ export async function computeShowStatsObj({ showUuid: showUuidInput, searchParam
     const lookbackMonths = parseInt(checkMatches('lookbackMonths', lookbackMonthsParam, /^[0123]$/)[0]);
     const monthOffsets = [...Array(lookbackMonths + 1).keys()].map(v => -v).reverse(); // 2 = [ -2, -1, 0 ]
     
-    const months = monthOffsets.map(v => addMonthsToMonthString(latestMonth, v));
+    const loadOverall = () => timed(times, 'get-overall', () => overallParam === 'stub' ? Promise.resolve(computeStubShowSummary(showUuid, 'overall')) : targetStatsBlobs.get(computeShowSummaryKey({ showUuid, period: 'overall' }), 'json'));
+    let months = monthOffsets.map(v => addMonthsToMonthString(latestMonth, v));
+    // allMonths needs the overall summary FIRST: it is what says when tracking began.
+    const overallFirst = allMonths ? await loadOverall() : undefined;
+    if (allMonths) months = computeAllMonths(overallFirst, latestMonth) ?? months;
     const monthsTag = `${months.length}mo`;
 
     const [ overall, monthsSummaries, monthsAudiences, listens ] = await timed(times, `get-overall+get-${monthsTag}-summary+get-${monthsTag}-audience+listens`, () => Promise.all([
-        timed(times, 'get-overall', () => overallParam === 'stub' ? Promise.resolve(computeStubShowSummary(showUuid, 'overall')) : targetStatsBlobs.get(computeShowSummaryKey({ showUuid, period: 'overall' }), 'json')),
+        allMonths ? Promise.resolve(overallFirst) : loadOverall(),
         timed(times, `get-${monthsTag}-summary`, async () => (await Promise.all(months.map(v => targetStatsBlobs.get(computeShowSummaryKey({ showUuid, period: v }), 'json')))).filter(isValidShowSummary)),
         timed(times, `get-${monthsTag}-audience`, async () => audienceParam === 'stub' ? Promise.resolve([ computeStubAudienceSummary(showUuid, 'overall') ]) : (await Promise.all(months.map(v => targetStatsBlobs.get(computeAudienceSummaryKey({ showUuid, period: v }), 'json')))).filter(isValidAudienceSummary)),
         timed(times, `get-listens`, () => (overallParam === 'stub' || listensParam === 'stub') ? Promise.resolve(computeStubShowListenStats(showUuid)) : targetStatsBlobs.get(computeShowListenStatsKey({ showUuid }), 'json')),
